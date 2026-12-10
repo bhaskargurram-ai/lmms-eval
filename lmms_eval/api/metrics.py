@@ -635,6 +635,13 @@ def pooled_sample_stderr(stderrs: List[float], sizes: List[int]):
     return np.sqrt(pooled_sample_var / sum(sizes))
 
 
+def unweighted_mean_stderr(stderrs: List[float]):
+    # Used to aggregate stderrs across subtasks in a group when we are NOT weighting
+    # by the size of each subtask (weight_by_size=False): the group score is then the
+    # plain mean of the k subtask scores, whose variance is sum(stderr_i**2) / k**2.
+    return np.sqrt(sum(stderr**2 for stderr in stderrs)) / len(stderrs)
+
+
 def combined_sample_stderr(stderrs: List[float], sizes: List[int], metrics=None):
     assert metrics is not None, "Need to pass a list of each subtask's metric for this stderr aggregation"
     assert len(stderrs) == len(sizes) and len(sizes) == len(metrics)

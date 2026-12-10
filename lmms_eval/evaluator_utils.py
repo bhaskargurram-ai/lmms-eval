@@ -20,6 +20,7 @@ from lmms_eval.api.metrics import (
     paired_ttest,
     pooled_sample_stderr,
     stderr_for_metric,
+    unweighted_mean_stderr,
 )
 from lmms_eval.api.task import Task
 from lmms_eval.utils import eval_logger, positional_deprecated
@@ -821,11 +822,13 @@ def consolidate_group_results(
                             metric_config["weight_by_size"],
                         )
                         # TODO: calculate groups' metrics using arbitrary agg fns
-                        if "N/A" in stderrs:
+                        if "N/A" in stderrs or aggregate_fn is not aggregate_subtask_metrics:
                             results[group_or_task][stderr] = "N/A"
-                        else:
-                            # NOTE: this assumes we are using the mean to aggregate. There are warnings about this elsewhere
+                        elif metric_config["weight_by_size"]:
                             results[group_or_task][stderr] = pooled_sample_stderr(stderrs, sizes)
+                        else:
+                            # the group score is the unweighted mean of the subtask scores
+                            results[group_or_task][stderr] = unweighted_mean_stderr(stderrs)
                         results[group_or_task].setdefault("sample_counts", {})[metric] = sum(sizes)
 
                 results[group_or_task]["samples"] = sum(results[task]["samples"] for task in task_list if "samples" in results[task])
