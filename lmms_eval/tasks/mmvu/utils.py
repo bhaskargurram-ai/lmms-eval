@@ -9,6 +9,7 @@ from typing import Any, Dict
 import yaml
 from loguru import logger as eval_logger
 
+from lmms_eval.tasks._task_utils.mcq_extract import extract_final_mcq_answer
 from lmms_eval.verifiers import VerificationPipeline
 from lmms_eval.verifiers.extractors import StripReasoningExtractor
 from lmms_eval.verifiers.openai import OpenAIVerifier
@@ -170,46 +171,55 @@ def normalize_math_notation(text: str) -> str:
     return normalized
 
 
+MCQ_CHOICES = list("ABCDE")
+# The conclusion mmvu_val_cot asks for, "Therefore, the final answer is: $LETTER". Models often copy the "$".
+COT_FINAL_ANSWER = re.compile(r"\btherefore,?\s+(?P<declaration>the\s+final\s+answer\s+is\s*:?\s*)(?:\$(?=[A-E]\b(?!\$)))?", re.IGNORECASE)
+OPTION_LABEL = re.compile(r"^\(?([A-E])\s*[.):-]\s*", re.IGNORECASE)
+
+
+def _normalize_option_text(text: str) -> str:
+    return " ".join(str(text).lower().split()).strip(string.punctuation + " ")
+
+
+def _option_by_text(doc: Dict[str, Any], line: str) -> str:
+    """Return the letter whose option text is the whole line, alone or after its own label ("A: text")."""
+    line = str(line).strip().strip("*_ ")
+    label = OPTION_LABEL.match(line)
+    text = _normalize_option_text(line[label.end() :] if label else line)
+    matches = [letter for letter, option in doc.get("choices", {}).items() if text and _normalize_option_text(option) == text and (not label or label.group(1).upper() == letter)]
+    return matches[0] if len(matches) == 1 else ""
+
+
+def extract_mcq_choice(doc: Dict[str, Any], prediction: str) -> str:
+    """Return the option letter a multiple-choice reply settles on, or "" if it does not state one.
+
+    A letter or option text that is only mentioned (a rejected option, the article "a", "N/A")
+    is not an answer.
+    """
+    reply = str(prediction).strip()
+    conclusions = list(COT_FINAL_ANSWER.finditer(reply))
+    if conclusions:
+        # Read from the last requested conclusion on: a first guess before it does not count,
+        # and a different answer after it abstains.
+        reply = reply[conclusions[-1].end() :]
+        choice = extract_final_mcq_answer(conclusions[-1].group("declaration") + reply, MCQ_CHOICES)
+    else:
+        choice = extract_final_mcq_answer(reply, MCQ_CHOICES)
+    if choice:
+        return choice
+    # Otherwise exactly one line may restate one option's text.
+    restated = {_option_by_text(doc, line) for line in reply.splitlines()} - {""}
+    return restated.pop() if len(restated) == 1 else ""
+
+
 def evaluate_with_rule_based(doc: Dict[str, Any], prediction: str) -> bool:
     """Rule-based evaluation - returns True if correct, False otherwise"""
     answer = doc["answer"]
     question_type = doc["question_type"]
 
     if question_type == "multiple-choice":
-        # Rule-based evaluation for multiple-choice questions
-        pred_str = str(prediction).strip()
-        answer_str = str(answer).strip()
-
-        # Method 1: Extract letter from prediction and compare
-        letter_match = re.search(r"\b([A-E])\b", pred_str, re.IGNORECASE)
-        if letter_match:
-            extracted_letter = letter_match.group(1).upper()
-            if extracted_letter == answer_str.upper():
-                return True
-
-        # Method 2: Check if answer letter appears in prediction (case-insensitive)
-        if answer_str.upper() in pred_str.upper():
-            # Make sure it's a standalone letter, not part of another word
-            if re.search(rf"\b{re.escape(answer_str)}\b", pred_str, re.IGNORECASE):
-                return True
-
-        # Method 3: Check if the full answer text (letter + content) matches
-        if answer_str in doc.get("choices", {}):
-            choice_text = doc["choices"][answer_str].strip().lower()
-            pred_lower = pred_str.lower()
-            # Check if choice text appears in prediction
-            if choice_text in pred_lower:
-                return True
-            # Check if prediction contains both the letter and key words from choice
-            if answer_str.upper() in pred_str.upper():
-                # Extract key words from choice (remove common words)
-                words = [w.strip(string.punctuation) for w in choice_text.split() if len(w.strip(string.punctuation)) > 2]
-                if len(words) > 0:
-                    # Check if at least one key word appears in prediction
-                    if any(word in pred_lower for word in words):
-                        return True
-
-        return False
+        # Only the answer the reply states is compared with the gold letter
+        return extract_mcq_choice(doc, prediction) == str(answer).strip().upper()
     else:
         # Rule-based evaluation for open-ended questions
         pred_normalized = str(prediction).strip().lower()
@@ -348,9 +358,7 @@ def mmvu_process_results(doc, results):
 
     # Extract predicted answer for logging (best effort)
     if doc["question_type"] == "multiple-choice":
-        # Try to extract the letter choice from the prediction
-        letter_match = re.search(r"\b([A-E])\b", pred_ans)
-        extracted_answer = letter_match.group(1) if letter_match else "N/A"
+        extracted_answer = extract_mcq_choice(doc, pred_ans) or "N/A"
     else:
         # For open-ended, just use the prediction as-is (truncated for logging)
         extracted_answer = pred_ans[:100] + "..." if len(pred_ans) > 100 else pred_ans

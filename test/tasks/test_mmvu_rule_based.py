@@ -108,3 +108,79 @@ def test_process_results_scores_an_empty_reply_as_incorrect(judge):
     result = utils.mmvu_process_results(open_ended("capacitor"), [""])["accuracy"]
     assert result["correct"] == 0
     assert result["eval_method"] == "gpt-based"
+
+
+# Multiple-choice questions are scored by the rule layer alone (#1763).
+CHOICES = {"A": "mitosis", "B": "meiosis", "C": "binary fission", "D": "budding", "E": "fragmentation"}
+
+
+def multiple_choice(answer, choices=CHOICES):
+    return {"id": "q2", "question_type": "multiple-choice", "question": "How does it divide?", "answer": answer, "choices": choices, "video_path": "videos/Biology/q2.mp4"}
+
+
+def credited(reply, choices=CHOICES):
+    """The golds for which the reply would be scored correct."""
+    return "".join(gold for gold in "ABCDE" if utils.evaluate_with_rule_based(multiple_choice(gold, choices), reply))
+
+
+@pytest.mark.parametrize(
+    "reply, expected",
+    [
+        # The cases from #1763: a rejected option, an option's text in the explanation, the article "a", "N/A".
+        ("Option B (meiosis) and option D are wrong; the answer is C.", "C"),
+        ("The answer is C. The cell divides by binary fission, not as a result of mitosis.", "C"),
+        ("It is a C.", ""),
+        ("N/A", ""),
+        ("I would pick a budding or a fragmentation answer.", ""),
+    ],
+)
+def test_multiple_choice_reply_is_credited_for_at_most_its_stated_answer(reply, expected):
+    assert credited(reply) == expected
+
+
+@pytest.mark.parametrize("reply", ["C", "C.", "(C)", "**C**", "Answer: C", "C. binary fission", "The correct option is C"])
+def test_multiple_choice_direct_answers_are_still_accepted(reply):
+    assert credited(reply) == "C"
+
+
+@pytest.mark.parametrize(
+    "reply, expected",
+    [
+        # mmvu_val_cot asks to conclude with "Therefore, the final answer is: $LETTER"; a first guess does not count.
+        ("A\n\nThe cell splits into two equal halves without a spindle.\n\nTherefore, the final answer is: C", "C"),
+        ("Step 1: B is wrong because no gametes form. Step 2: D needs a bud. Therefore, the final answer is: C", "C"),
+        ("Therefore, the final answer is: **C**", "C"),
+        # The prompt writes "$LETTER"; models often keep the "$".
+        ("The video shows a bacterium.\n\nTherefore, the final answer is: $C", "C"),
+        ("Therefore, the final answer is: $C$.", "C"),
+        ("Therefore, the final answer is: binary fission", "C"),
+        ("Therefore, the final answer is: (A) or b", ""),
+        ("A\n\nTherefore, the final answer is: C.\n\nOn second thought, the answer is D.", ""),
+    ],
+)
+def test_multiple_choice_cot_reply_is_read_at_its_final_answer(reply, expected):
+    assert credited(reply) == expected
+
+
+@pytest.mark.parametrize(
+    "reply, expected",
+    [
+        ("Weighing the options, the cell splits in two.\n\nSo the answer is:\nC: binary fission", "C"),
+        ("A: mitosis\nB: meiosis\nC: binary fission\nD: budding\nE: fragmentation", ""),
+    ],
+)
+def test_multiple_choice_restated_option_is_read_only_when_it_is_the_only_one(reply, expected):
+    assert credited(reply) == expected
+
+
+def test_multiple_choice_option_text_is_compared_with_the_same_normalisation():
+    choices = dict(CHOICES, C="binary fission .")
+    assert credited("Binary fission.", choices) == "C"
+    assert credited("binary fission", choices) == "C"
+
+
+def test_process_results_logs_the_letter_it_scores():
+    reply = "Option B (meiosis) and option D are wrong; the answer is C."
+    for gold, correct in [("B", 0), ("C", 1)]:
+        result = utils.mmvu_process_results(multiple_choice(gold), [reply])["accuracy"]
+        assert (result["pred_answer"], result["correct"], result["eval_method"]) == ("C", correct, "rule-based")
