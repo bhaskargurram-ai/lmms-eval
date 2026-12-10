@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 
+import lmms_eval.api.metrics as metrics
 from lmms_eval.api.group import ConfigurableGroup
 from lmms_eval.api.metrics import mean, mean_stderr, pooled_sample_stderr
 from lmms_eval.evaluator_utils import consolidate_group_results, consolidate_results
@@ -70,3 +71,8 @@ def test_group_with_a_custom_aggregation_has_no_stderr():
     assert group["exact_match,none"] == pytest.approx(0.8, abs=0.05)
     assert group["exact_match_stderr,none"] == "N/A"
 
+
+@pytest.mark.parametrize("iters", [999, 1000, 1500, 2500])
+def test_bootstrap_stderr_draws_the_requested_number_of_resamples(monkeypatch, iters):
+    monkeypatch.setattr(metrics, "sample_stddev", len)
+    assert metrics.bootstrap_stderr(mean, [0.0, 1.0, 1.0], iters=iters) == iters

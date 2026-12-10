@@ -534,6 +534,9 @@ def bootstrap_stderr(f, xs, iters):
         res.extend(bootstrap)
 
     pool.close()
+    # draw the remainder so that exactly `iters` resamples are used
+    if iters % chunk_size:
+        res.extend(_bootstrap_internal(f, iters % chunk_size)((iters // chunk_size, xs)))
     return sample_stddev(res)
 
 
