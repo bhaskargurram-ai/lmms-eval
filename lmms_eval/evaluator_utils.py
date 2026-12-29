@@ -52,9 +52,9 @@ def metric_score_keys(task_config: Optional[Dict[str, Any]]) -> Dict[str, str]:
     """
     keys = {}
     for entry in (task_config or {}).get("metric_list") or []:
-        if not isinstance(entry, dict) or not entry.get("score_key"):
+        if not isinstance(entry, dict) or not entry.get("score_key") or entry.get("metric") is None:
             continue
-        metric = entry.get("metric")
+        metric = entry["metric"]
         keys[getattr(metric, "__name__", metric)] = entry["score_key"]
     return keys
 

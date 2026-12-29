@@ -154,6 +154,8 @@ metric_list:
 
 `score_key` is not passed to the metric function. A sample whose dict lacks the field is left out of these statistics, and they are reported as `N/A` when no sample has it. A metric that covers only some samples (one category, one split) should be returned by `process_results` only for those samples.
 
+With `repeats` greater than 1 the stability metrics are computed from the same field. `*_expected_accuracy`, `*_consensus_accuracy` and `*_consistency_rate` are defined for 0/1 scores, so they have no meaning for a continuous or lower-is-better field such as `mae` above.
+
 ### Natively Supported Metrics
 
 Here we list all metrics currently supported natively in `lmms_eval`:

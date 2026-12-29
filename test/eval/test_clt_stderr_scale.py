@@ -14,7 +14,7 @@ import pytest
 
 from lmms_eval.api.metrics import clustered_stderr
 from lmms_eval.api.task import ConfigurableTask
-from lmms_eval.evaluator_utils import TaskOutput
+from lmms_eval.evaluator_utils import TaskOutput, metric_score_keys
 from lmms_eval.tasks.cgav_counting import utils as cgav_utils
 from lmms_eval.tasks.longvideo_reason.utils import longvideo_reason_aggregate_format
 from lmms_eval.tasks.osi_bench.utils import aggregate_overall as osi_aggregate_overall
@@ -112,6 +112,14 @@ def test_a_record_without_the_metric_score_key_is_left_out():
     metrics = _run(lambda results: 2 / 3, records, metric_list=[{"metric": "m", "score_key": "acc"}])
 
     assert metrics["m_stderr_clt,none"] == pytest.approx(np.std([1.0, 0.0, 1.0], ddof=1) / math.sqrt(3))
+
+
+def test_metric_score_keys_lists_only_entries_that_name_a_metric_and_a_field():
+    metric_list = [{"metric": "acc", "score_key": "acc"}, {"metric": "rmse"}, {"metric": "mae", "score_key": ""}, {"score_key": "wcs"}]
+
+    assert metric_score_keys({"metric_list": metric_list}) == {"acc": "acc"}
+    assert metric_score_keys({"metric_list": None}) == {}
+    assert metric_score_keys(None) == {}
 
 
 def test_cgav_clue_stderr_uses_wcs_and_ifa():

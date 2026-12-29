@@ -912,10 +912,12 @@ def simple_evaluate(
                         continue
                     task_config = results.get("configs", {}).get(task_name, {})
                     score_key = task_config.get("score_key", "score")
+                    metric_keys = metric_score_keys(task_config)
                     task_results = results["results"][task_name]
-                    comparison = compare_with_baseline(task_results, current_samples, baseline_samples, score_key, metric_score_keys(task_config))
+                    comparison = compare_with_baseline(task_results, current_samples, baseline_samples, score_key, metric_keys)
                     if not comparison:
-                        eval_logger.warning(f"[Baseline] Skipping {task_name}: no metric has a per-sample number on both sides for at least 2 samples (score_key='{score_key}')")
+                        keys_read = f"score_key='{score_key}'" + (f", per-metric score_key {metric_keys}" if metric_keys else "")
+                        eval_logger.warning(f"[Baseline] Skipping {task_name}: no metric has a per-sample number on both sides for at least 2 samples ({keys_read})")
                         continue
                     task_results["paired_baseline"] = baseline_display_name
                     task_results.update(comparison)
