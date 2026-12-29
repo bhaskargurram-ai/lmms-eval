@@ -146,7 +146,7 @@ class TaskConfig(dict):
 
     # Statistical evaluation options
     cluster_key: str = None  # Field name in process_results dict for clustering (e.g., "videoID")
-    score_key: str = "score"  # Field name in process_results dict for 0/1 score (default: "score")
+    score_key: str = "score"  # Field name in process_results dict for 0/1 score (default: "score"); a metric_list entry can set its own
 
     metadata: Union[str, list] = None  # by default, not used in the code. allows for users to pass arbitrary info to tasks
 
@@ -953,7 +953,7 @@ class ConfigurableTask(Task):
             for metric_config in self.config.metric_list:
                 assert "metric" in metric_config
                 metric_name = metric_config["metric"]
-                kwargs = {key: metric_config[key] for key in metric_config if key not in ["metric", "aggregation", "higher_is_better"]}
+                kwargs = {key: metric_config[key] for key in metric_config if key not in ["metric", "aggregation", "higher_is_better", "score_key"]}
 
                 if self.config.process_results is not None:
                     self._metric_fn_list[metric_name] = None

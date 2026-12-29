@@ -42,6 +42,23 @@ def _percent_scale(aggregate: Any, scores: List[float]) -> float:
     return 1.0
 
 
+def metric_score_keys(task_config: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """Return the ``score_key`` that each ``metric_list`` entry sets for its own metric.
+
+    A task whose ``process_results`` returns one dict under several metrics can name, per metric, the
+    field that holds that metric's per-sample value (``- metric: acc`` with ``score_key: acc``). The
+    CLT and clustered stderr, the stability metrics and the ``--baseline`` paired test read it.
+    A metric without an entry here uses the task-level ``score_key``.
+    """
+    keys = {}
+    for entry in (task_config or {}).get("metric_list") or []:
+        if not isinstance(entry, dict) or not entry.get("score_key"):
+            continue
+        metric = entry.get("metric")
+        keys[getattr(metric, "__name__", metric)] = entry["score_key"]
+    return keys
+
+
 class TaskOutput:
     """
     Wrapper class for Task outputs.It contains various attributes and methods to manage and calculate metrics for the task.
@@ -155,7 +172,8 @@ class TaskOutput:
         """Calculate CLT-based standard errors (naive and clustered)."""
         # Get cluster_key from task config (e.g., "videoID" for videomme)
         cluster_key = self.task_config.get("cluster_key") if self.task_config else None
-        score_key = self.task_config.get("score_key", "score") if self.task_config else "score"
+        task_score_key = self.task_config.get("score_key", "score") if self.task_config else "score"
+        score_keys = metric_score_keys(self.task_config)
         if cluster_key and self.sample_metrics and not any(isinstance(x, dict) and cluster_key in x for items in self.sample_metrics.values() for x in items):
             eval_logger.warning(
                 f"[{self.task_name}] cluster_key '{cluster_key}' is in no per-sample result, so the clustered stderr is N/A. process_results must return dicts that carry this field; plain-number results carry no cluster id."
@@ -166,6 +184,7 @@ class TaskOutput:
                 continue
             # Extract scores and cluster_ids from items
             # Convention: dict items should have the score_key field (0/1) and optionally the field specified by cluster_key
+            score_key = score_keys.get(metric, task_score_key)
             numeric_items = []
             cluster_ids = []
             for x in items:
@@ -199,11 +218,13 @@ class TaskOutput:
         if repeats <= 1:
             return  # Skip if not in k-samples mode
 
-        score_key = self.task_config.get("score_key", "score") if self.task_config else "score"
+        task_score_key = self.task_config.get("score_key", "score") if self.task_config else "score"
+        score_keys = metric_score_keys(self.task_config)
 
         for (metric, filter_key), items in self.per_sample_metrics.items():
             if metric not in self.task.aggregation():
                 continue
+            score_key = score_keys.get(metric, task_score_key)
 
             # items is already grouped by doc_id, each element is a list of k scores
             scores_per_question = []

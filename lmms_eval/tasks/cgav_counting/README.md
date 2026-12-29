@@ -21,3 +21,7 @@ accelerate launch -m lmms_eval --model <model> --tasks cgav_counting_long --batc
 
 Audio-dependent query types (`A`, `A2V`, `V2A`, and `AV`) require a model/backend
 that preserves the video's audio track.
+
+WCS and IFA are means of one field of the per-sample record, and each names that field
+with `score_key` in its `metric_list` entry, so their CLT standard errors and `--baseline`
+paired tests are computed from it.

@@ -136,6 +136,24 @@ metric_list:
       - "\\$"
 ```
 
+### Standard Errors of Dict Results
+
+When `process_results` returns a dict for a metric, the CLT and clustered standard errors, the stability metrics and the `--baseline` paired test read one number per sample from it: the `score` field, or the field named by the task-level `score_key`. If the aggregation of a metric averages another field, name that field with `score_key` in the metric's entry, so that these statistics describe the reported score:
+
+```yaml
+metric_list:
+  - metric: acc
+    aggregation: !function utils.aggregate_acc
+    higher_is_better: true
+    score_key: acc
+  - metric: mae
+    aggregation: !function utils.aggregate_mae
+    higher_is_better: false
+    score_key: mae
+```
+
+`score_key` is not passed to the metric function. A sample whose dict lacks the field is left out of these statistics, and they are reported as `N/A` when no sample has it. A metric that covers only some samples (one category, one split) should be returned by `process_results` only for those samples.
+
 ### Natively Supported Metrics
 
 Here we list all metrics currently supported natively in `lmms_eval`:

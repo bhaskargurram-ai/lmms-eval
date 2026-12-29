@@ -80,6 +80,26 @@ def test_a_dict_metric_is_read_through_score_key():
     assert comparison[paired_key("videomme_perception_score", "n", "none")] == 4
 
 
+def test_a_metric_score_key_pairs_the_metrics_own_values():
+    # The paired setup of #1972: every metric logs the same record. The run has 500 of 1000
+    # correct and 980 formatted; the baseline has 480 correct and all 1000 formatted.
+    def rows(n_correct, n_formatted):
+        records = [{"score": float(i < n_correct), "format_score": float(i >= 1000 - n_formatted)} for i in range(1000)]
+        return [{"doc_id": i, "filter": "none", "accuracy": record, "format_accuracy": record} for i, record in enumerate(records)]
+
+    results = {"accuracy,none": 50.0, "format_accuracy,none": 98.0}
+    comparison = compare_with_baseline(results, rows(500, 980), rows(480, 1000), metric_score_keys={"format_accuracy": "format_score"})
+
+    # Format accuracy fell from 100% to 98%; accuracy rose from 48% to 50%.
+    assert comparison[paired_key("format_accuracy", "mean_diff", "none")] == pytest.approx(-0.02)
+    assert comparison[paired_key("format_accuracy", "baseline_mean", "none")] == pytest.approx(1.0)
+    # R: t.test(c(rep(0, 20), rep(1, 980)), rep(1, 1000), paired = TRUE)$p.value = 7.077e-06
+    assert comparison[paired_key("format_accuracy", "p_value", "none")] == pytest.approx(7.077e-06, rel=1e-3)
+    assert comparison[paired_key("format_accuracy", "n", "none")] == 1000
+    assert comparison[paired_key("accuracy", "mean_diff", "none")] == pytest.approx(0.02)
+    assert comparison[paired_key("accuracy", "baseline_mean", "none")] == pytest.approx(0.48)
+
+
 def test_a_baseline_file_without_filters_pairs_when_each_doc_appears_once():
     current = [{"doc_id": i, "filter": "none", "acc": s} for i, s in enumerate([1.0, 1.0, 0.0])]
     baseline = [{"doc_id": i, "acc": s} for i, s in enumerate([1.0, 0.0, 0.0])]

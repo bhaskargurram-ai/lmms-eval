@@ -6,7 +6,7 @@ metric and filter instead of mixing them.
 """
 
 import math
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from lmms_eval.api.metrics import paired_ttest
 
@@ -83,8 +83,13 @@ def compare_with_baseline(
     current_samples: List[Dict[str, Any]],
     baseline_samples: List[Dict[str, Any]],
     score_key: str = "score",
+    metric_score_keys: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, Any]:
     """Run one paired t-test per reported metric and filter.
+
+    ``metric_score_keys`` maps a metric to the field of its per-sample dict
+    that holds its value; a metric that is not in it is read through
+    ``score_key``.
 
     Returns the ``<metric>_paired_<field>,<filter>`` entries to add to the
     task's results. A metric with a per-sample number on both sides for fewer
@@ -92,10 +97,11 @@ def compare_with_baseline(
     """
     out: Dict[str, Any] = {}
     for metric, filter_key in task_metrics(task_results):
-        current = scores_by_doc(current_samples, metric, filter_key, score_key)
+        metric_score_key = (metric_score_keys or {}).get(metric, score_key)
+        current = scores_by_doc(current_samples, metric, filter_key, metric_score_key)
         if not current:
             continue
-        baseline = scores_by_doc(baseline_samples, metric, filter_key, score_key)
+        baseline = scores_by_doc(baseline_samples, metric, filter_key, metric_score_key)
         doc_ids = [doc_id for doc_id in current if doc_id in baseline]
         if len(doc_ids) < 2:
             # A paired t-test needs at least two pairs; one pair only gives NaN

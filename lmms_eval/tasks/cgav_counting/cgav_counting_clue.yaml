@@ -8,6 +8,8 @@ metric_list:
   - metric: wcs
     aggregation: !function utils.aggregate_wcs
     higher_is_better: true
+    score_key: wcs
   - metric: ifa
     aggregation: !function utils.aggregate_ifa
     higher_is_better: true
+    score_key: ifa

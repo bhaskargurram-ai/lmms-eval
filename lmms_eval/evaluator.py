@@ -49,6 +49,7 @@ from lmms_eval.evaluator_utils import (  # noqa: E402
     get_sample_size,
     get_subtask_list,
     get_task_list,
+    metric_score_keys,
     prepare_print_tasks,
     print_writeout,
 )
@@ -912,7 +913,7 @@ def simple_evaluate(
                     task_config = results.get("configs", {}).get(task_name, {})
                     score_key = task_config.get("score_key", "score")
                     task_results = results["results"][task_name]
-                    comparison = compare_with_baseline(task_results, current_samples, baseline_samples, score_key)
+                    comparison = compare_with_baseline(task_results, current_samples, baseline_samples, score_key, metric_score_keys(task_config))
                     if not comparison:
                         eval_logger.warning(f"[Baseline] Skipping {task_name}: no metric has a per-sample number on both sides for at least 2 samples (score_key='{score_key}')")
                         continue
